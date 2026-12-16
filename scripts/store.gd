@@ -189,10 +189,17 @@ static func sign_text(parent: Node3D, text: String, at: Vector3, size := 96) -> 
 
 
 func build(parent: Node3D) -> void:
-	for x in range(-6, 6):
-		for z in range(-5, 5):
-			var c := Color("cdbf9c") if (x + z) % 2 == 0 else Color("a89a78")
-			box(parent, Vector3(2, 0.1, 1.8), c, Vector3(x * 2 + 1, -0.05, z * 1.8 + 0.9))
+	# One floor and one batch of groceries, so phones draw less.
+	var img := Image.create(12, 10, false, Image.FORMAT_RGB8)
+	for x in 12:
+		for y in 10:
+			img.set_pixel(x, y, Color("cdbf9c") if (x + y) % 2 == 0 else Color("a89a78"))
+	var plane := PlaneMesh.new()
+	plane.size = HALF * 2
+	var floor_mat: StandardMaterial3D = add_mesh(parent, plane, Color.WHITE, Vector3.ZERO).material_override
+	floor_mat.albedo_texture = ImageTexture.create_from_image(img)
+	floor_mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
+	var goods: Array = []
 	var wall := Color("7fb7be")
 	# One-sided walls: the camera can back out through them and still see in.
 	for w in [[24.0, Vector3(0, 1.5, -9), 0.0], [24.0, Vector3(0, 1.5, 9), PI],
@@ -214,8 +221,7 @@ func build(parent: Node3D) -> void:
 					for row in 3:
 						for i in 10:
 							var col := Color.from_hsv(rng.randf(), 0.6, 0.95)
-							box(parent, Vector3(0.14, 0.3, 0.42), col,
-								Vector3(mid.x + side * 0.52, 0.3 + row * 0.45, r.position.y + 0.5 + i * 0.66))
+							goods.append([Vector3(mid.x + side * 0.52, 0.3 + row * 0.45, r.position.y + 0.5 + i * 0.66), col])
 			"melon":
 				for i in 5:
 					for j in 2:
@@ -226,6 +232,23 @@ func build(parent: Node3D) -> void:
 					box(parent, Vector3(1.8, 1.1, 0.06), Color("dff6ff"), Vector3(r.position.x + 1 + i * 2, 0.8, r.end.y + 0.02))
 			"cabbage":
 				_build_cabbage(parent)
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.use_colors = true
+	var item := BoxMesh.new()
+	item.size = Vector3(0.14, 0.3, 0.42)
+	mm.mesh = item
+	mm.instance_count = goods.size()
+	for i in goods.size():
+		mm.set_instance_transform(i, Transform3D(Basis(), goods[i][0]))
+		mm.set_instance_color(i, goods[i][1])
+	var mmi := MultiMeshInstance3D.new()
+	mmi.multimesh = mm
+	var gm := mat(Color.WHITE)
+	gm.vertex_color_use_as_albedo = true
+	gm.vertex_color_is_srgb = true
+	mmi.material_override = gm
+	parent.add_child(mmi)
 	sign_text(parent, "MELONS\n(good listeners)", Vector3(-8.7, 2.6, 0.5))
 	sign_text(parent, "FREEZERS", Vector3(-3, 2.7, -8.4))
 	sign_text(parent, "REGISTER 0", Vector3(register.x, 2.5, register.y))

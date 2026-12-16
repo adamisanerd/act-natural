@@ -7,6 +7,11 @@ enum Screen { MENU, LOBBY, GAME, RESULTS }
 var screen := Screen.MENU
 var store := Store.new()
 var sfx := Sfx.new()
+var online := Online.new()
+var pad := TouchPad.new()
+var sun := DirectionalLight3D.new()
+var web := OS.has_feature("web")
+var touch := false ## True once someone taps the screen. A mouse switches it back.
 var cam := Camera3D.new()
 var crowd := Node3D.new()
 var puppets: Array[Puppet] = []
@@ -40,6 +45,12 @@ var hint: Label
 var who: Label
 var pick_buttons: Array[Button] = []
 var start_button: Button
+var invite_button: Button
+var share_button: Button
+var leave_button: Button
+var room_label: Label
+var room_note: Label
+var click_me: Label
 var again_button: Button
 var results_text: Label
 var timer_label: Label
@@ -61,7 +72,6 @@ func _ready() -> void:
 	env.environment.ambient_light_color = Color.WHITE
 	env.environment.ambient_light_energy = 0.4
 	add_child(env)
-	var sun := DirectionalLight3D.new()
 	sun.rotation_degrees = Vector3(-60, 35, 0)
 	sun.light_energy = 0.5
 	sun.shadow_enabled = true
@@ -70,8 +80,15 @@ func _ready() -> void:
 	add_child(crowd)
 	add_child(cam)
 	add_child(sfx)
+	add_child(online)
 	cam.fov = 65
 	_make_ui()
+	get_tree().root.size_changed.connect(_fit_screen)
+	_fit_screen()
+	pad.looked.connect(func(d: Vector2) -> void: _look(d * 1.7))
+	pad.pushed.connect(func(i: int) -> void: _press.rpc_id(1, i))
+	online.opened.connect(_on_online)
+	online.failed.connect(func(t: String) -> void: _leave(t))
 	multiplayer.peer_connected.connect(_on_peer_joined)
 	multiplayer.peer_disconnected.connect(_on_peer_left)
 	multiplayer.connected_to_server.connect(func() -> void: _show(Screen.LOBBY))
@@ -82,11 +99,21 @@ func _ready() -> void:
 	for a in OS.get_cmdline_user_args():
 		if a == "--host": _host()
 		elif a.begins_with("--join="): _join(a.trim_prefix("--join="))
+	if web:
+		var room := Online.clean_code(str(JavaScriptBridge.eval("new URLSearchParams(location.search).get('room') || ''", true)))
+		if room.length() == 5:
+			ip_box.text = room
+			invite_button.text = "Join your friends (room %s)" % room
+			invite_button.visible = true
 
 
 # --- Connecting ----------------------------------------------------------
 
 func _host() -> void:
+	if web:
+		status.text = "Opening the store..."
+		online.host()
+		return
 	var p := ENetMultiplayerPeer.new()
 	if p.create_server(Tuning.PORT, Tuning.MAX_PLAYERS - 1) != OK:
 		status.text = "Port %d is busy. Is another copy already hosting?" % Tuning.PORT
@@ -98,6 +125,10 @@ func _host() -> void:
 
 
 func _join(address: String) -> void:
+	if web:
+		status.text = "Finding the store..."
+		online.join(address)
+		return
 	var p := ENetMultiplayerPeer.new()
 	address = address.strip_edges()
 	if address == "": address = "127.0.0.1"
@@ -106,6 +137,22 @@ func _join(address: String) -> void:
 		return
 	multiplayer.multiplayer_peer = p
 	status.text = "Finding the store..."
+
+
+func _on_online(peer: WebRTCMultiplayerPeer) -> void:
+	multiplayer.multiplayer_peer = peer
+	if online.hosting:
+		practice = ""
+		lobby = { 1: 0 }
+		_enter_lobby()
+
+
+func _share() -> void:
+	var link := str(JavaScriptBridge.eval("location.origin + location.pathname", true)) + "?room=" + online.code
+	DisplayServer.clipboard_set(link)
+	share_button.text = "Link copied!"
+	await get_tree().create_timer(2).timeout
+	share_button.text = "Copy invite link"
 
 
 func _practice(role: String) -> void:
@@ -118,6 +165,8 @@ func _practice(role: String) -> void:
 func _leave(message := "") -> void:
 	sim = null
 	lobby = {}
+	online.close()
+	if multiplayer.multiplayer_peer: multiplayer.multiplayer_peer.close()
 	multiplayer.multiplayer_peer = OfflineMultiplayerPeer.new()
 	_clear_crowd()
 	_show(Screen.MENU)
@@ -171,6 +220,11 @@ func _lobby_info(ready_count: int, total: int) -> void:
 	who.text = "%d of %d shoppers dressed" % [ready_count, total]
 	start_button.visible = multiplayer.is_server()
 	start_button.disabled = ready_count < total
+	var in_room := web and online.code != ""
+	room_label.visible = in_room
+	share_button.visible = in_room
+	room_label.text = "Room code: %s" % online.code
+	room_note.visible = in_room and online.hosting
 
 
 @rpc("authority", "call_remote", "reliable")
@@ -271,8 +325,8 @@ func _physics_process(dt: float) -> void:
 
 func _send_input() -> void:
 	var v := Vector2.ZERO
-	if not caught and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
-		var i := Input.get_vector("left", "right", "back", "forward")
+	if not caught and (touch or Input.mouse_mode == Input.MOUSE_MODE_CAPTURED):
+		var i := pad.move if touch else Input.get_vector("left", "right", "back", "forward")
 		var f := Vector2(sin(cam_yaw), cos(cam_yaw))
 		v = f * i.y + Vector2(-f.y, f.x) * i.x
 	_move.rpc_id(1, v)
@@ -299,28 +353,52 @@ func _press(button: int) -> void:
 		sim.signature(b)
 
 
+func _look(d: Vector2) -> void:
+	cam_yaw -= d.x * 0.003
+	cam_pitch = clampf(cam_pitch - d.y * 0.003, -1.2, -0.1)
+
+
+## Notice whether this person is using fingers or a mouse.
+func _input(e: InputEvent) -> void:
+	if e.device == InputEvent.DEVICE_ID_EMULATION:
+		return
+	if e is InputEventScreenTouch and not touch:
+		touch = true
+		sun.shadow_enabled = false # Kinder to phones.
+		get_viewport().msaa_3d = Viewport.MSAA_DISABLED
+		_fit_screen()
+	elif e is InputEventMouseButton and touch:
+		touch = false
+		_fit_screen()
+
+
 func _unhandled_input(e: InputEvent) -> void:
-	if screen != Screen.GAME:
+	if screen != Screen.GAME or touch or e.device == InputEvent.DEVICE_ID_EMULATION:
 		return
 	if e.is_action_pressed("ui_cancel"):
-		if Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
-			Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
-			_set_banner("Paused for you only. Click to go back, or press Q to leave.")
+		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 		return
 	if Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
+		# Browsers only lend out the mouse after a click.
 		if e is InputEventMouseButton and e.pressed:
 			Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
-			banner_left = 0
-		elif e is InputEventKey and e.pressed and e.keycode == KEY_Q:
-			_leave()
 		return
 	if e is InputEventMouseMotion:
-		cam_yaw -= e.relative.x * 0.003
-		cam_pitch = clampf(cam_pitch - e.relative.y * 0.003, -1.2, -0.1)
+		_look(e.relative)
 	elif e.is_action_pressed("act"):
 		_press.rpc_id(1, 0)
 	elif e.is_action_pressed("signature"):
 		_press.rpc_id(1, 1)
+
+
+func _fit_screen() -> void:
+	var w := get_tree().root
+	var tall := w.size.y > w.size.x
+	if tall: w.content_scale_size = Vector2i(620, 1100)
+	elif touch: w.content_scale_size = Vector2i(1070, 600)
+	else: w.content_scale_size = Vector2i(1280, 720)
+	cam.keep_aspect = Camera3D.KEEP_WIDTH if tall else Camera3D.KEEP_HEIGHT
+	cam.fov = 52 if tall else 65
 
 
 # --- News, host to everyone ----------------------------------------------
@@ -347,13 +425,15 @@ func _you_are(id: int, cop: bool, costume: int, yaw: float) -> void:
 	cam_yaw = yaw
 	cam_pitch = -0.45
 	reveal_left = 6.0
+	pad.is_cop = cop
+	pad.reset()
 	if cop:
 		reveal.text = ""
 		blindfold.visible = true
-		help.text = "WASD move   •   Mouse look   •   Click or E: swing the net"
+		help.text = "WASD: move   •   Mouse: look   •   Click or E: swing the net   •   Esc: free the mouse"
 	else:
 		reveal.text = "You dressed as: %s\nThis is: A SUPERMARKET" % Tuning.COSTUME_NAMES[costume].to_upper()
-		help.text = "WASD move   •   Mouse look   •   Click or E: act natural   •   Space: costume move"
+		help.text = "WASD: move   •   Mouse: look   •   Click or E: act natural   •   Space: costume move"
 
 
 @rpc("authority", "call_local", "unreliable_ordered")
@@ -425,6 +505,11 @@ func _round_over(searcher_won: bool, names: Dictionary, free: int, shoes: int) -
 
 func _process(dt: float) -> void:
 	if screen == Screen.GAME:
+		var paused := not touch and Input.mouse_mode != Input.MOUSE_MODE_CAPTURED
+		pad.visible = touch and not caught
+		help.visible = not touch
+		click_me.visible = paused
+		leave_button.visible = touch or paused
 		var stick := Input.get_vector("look_left", "look_right", "look_down", "look_up")
 		cam_yaw -= stick.x * 2.5 * dt
 		cam_pitch = clampf(cam_pitch + stick.y * 1.8 * dt, -1.2, -0.1)
@@ -481,7 +566,7 @@ func _show(s: Screen) -> void:
 	results.visible = s == Screen.RESULTS
 	if s != Screen.GAME:
 		blindfold.visible = false
-	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED if s == Screen.GAME else Input.MOUSE_MODE_VISIBLE
+	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED if s == Screen.GAME and not touch else Input.MOUSE_MODE_VISIBLE
 
 
 func _label(parent: Node, text: String, size: int, color := Color.WHITE) -> Label:
@@ -509,7 +594,7 @@ func _button(parent: Node, text: String, on_press: Callable) -> Button:
 
 func _panel() -> Array:
 	var center := CenterContainer.new()
-	center.set_anchors_preset(Control.PRESET_FULL_RECT)
+	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	ui.add_child(center)
 	var panel := PanelContainer.new()
 	var style := StyleBoxFlat.new()
@@ -528,22 +613,27 @@ func _panel() -> Array:
 func _make_ui() -> void:
 	add_child(ui)
 	hud = Control.new()
-	hud.set_anchors_preset(Control.PRESET_FULL_RECT)
+	hud.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	hud.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	ui.add_child(hud)
 	blindfold = ColorRect.new()
 	blindfold.color = Color("2b2140")
-	blindfold.set_anchors_preset(Control.PRESET_FULL_RECT)
+	blindfold.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	blindfold.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	hud.add_child(blindfold)
 	var bl := _label(blindfold, "You are THE SEARCHER\n\nNo peeking. The shoppers are getting into character.", 38)
-	bl.set_anchors_preset(Control.PRESET_FULL_RECT)
+	bl.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	bl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	timer_label = _label(hud, "", 34)
 	banner = _label(hud, "", 30, Color("ffd23f"))
 	reveal = _label(hud, "", 46)
 	help = _label(hud, "", 20)
-	for spec in [[timer_label, 0.0, 14], [banner, 0.0, 74], [reveal, 0.3, 0], [help, 1.0, -46]]:
+	click_me = _label(hud, "Click to play", 44, Color("ffd23f"))
+	hud.add_child(pad)
+	leave_button = _button(hud, "Leave", _leave)
+	leave_button.position = Vector2(14, 12)
+	leave_button.size = Vector2(96, 46)
+	for spec in [[timer_label, 0.0, 14], [banner, 0.0, 74], [reveal, 0.3, 0], [help, 1.0, -46], [click_me, 0.62, 0]]:
 		var l: Label = spec[0]
 		l.anchor_left = 0.08
 		l.anchor_right = 0.92
@@ -555,13 +645,18 @@ func _make_ui() -> void:
 	menu = m[0]
 	_label(m[1], "ACT NATURAL", 60, Color("ffd23f"))
 	_label(m[1], "Everyone here is a normal shopper. Especially you.", 20)
-	_button(m[1], "Practice as the searcher", _practice.bind("searcher"))
-	_button(m[1], "Practice as a hider", _practice.bind("hider"))
-	_button(m[1], "Host a game", _host)
+	invite_button = _button(m[1], "", func() -> void: _join(ip_box.text))
+	invite_button.visible = false
+	invite_button.modulate = Color("ffd23f")
+	var solo := HBoxContainer.new()
+	m[1].add_child(solo)
+	for role in ["searcher", "hider"]:
+		_button(solo, "Practice: " + role, _practice.bind(role)).size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_button(m[1], "Host a game with friends", _host)
 	var row := HBoxContainer.new()
 	m[1].add_child(row)
 	ip_box = LineEdit.new()
-	ip_box.placeholder_text = "Host's IP address (blank = this computer)"
+	ip_box.placeholder_text = "Room code" if web else "Host's IP address (blank = this computer)"
 	ip_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	ip_box.add_theme_font_size_override("font_size", 18)
 	ip_box.text_submitted.connect(_join)
@@ -573,10 +668,16 @@ func _make_ui() -> void:
 	lobby_box = lo[0]
 	_label(lo[1], "Pick your costume", 42, Color("ffd23f"))
 	hint = _label(lo[1], "", 24)
+	var rack := HBoxContainer.new()
+	lo[1].add_child(rack)
 	for i in [1, 2, 3]:
-		var b := _button(lo[1], Tuning.COSTUME_NAMES[i], _choose.bind(i))
+		var b := _button(rack, Tuning.COSTUME_NAMES[i], _choose.bind(i))
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		pick_buttons.append(b)
 	_label(lo[1], "Your pick is secret. Nobody else will see it here.", 18)
+	room_label = _label(lo[1], "", 34)
+	share_button = _button(lo[1], "Copy invite link", _share)
+	room_note = _label(lo[1], "Keep this tab open and in front. Your browser is running the store.", 16)
 	who = _label(lo[1], "", 20)
 	start_button = _button(lo[1], "Open the doors", _start_round)
 	start_button.visible = false

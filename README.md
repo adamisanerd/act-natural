@@ -4,7 +4,17 @@ One searcher, some hiders, and a supermarket full of idiots. Everyone is a capsu
 
 **The question this answers:** do people laugh while playing with plain capsule characters?
 
-## Run it
+## Play in a browser
+
+Works on computers and phones. No install.
+
+1. One person picks **Host a game with friends** and presses **Copy invite link**.
+2. Friends open the link, or type the 5-letter room code.
+3. Everyone picks a costume, then the host opens the doors.
+
+The host's browser runs the game, so that tab has to stay open and in front. On a phone, use the left thumb to walk, the right thumb to look, and the big buttons to act.
+
+## Run it from Godot
 
 1. Install Godot 4.5 or newer (standard version) from https://godotengine.org/download
 2. Unzip this folder. In Godot's project list, choose **Import** and pick `project.godot`.
@@ -24,7 +34,7 @@ Alone? Use **Practice as the searcher** or **Practice as a hider**. Bots fill th
 "Act natural" does whatever fits: whisper to a melon, sigh at a freezer, wait in line at Register 0.
 When the jingle plays, it salutes the Head Cabbage. Do that quickly.
 
-## Play with friends
+## Play with friends (desktop version)
 
 - **Same Wi-Fi:** one person hosts. The others type the host's local IP address and press Join.
 - **Over the internet:** the host forwards UDP port 7777, or everyone joins the same VPN (Tailscale, for example).
@@ -42,12 +52,25 @@ The searcher role rotates each round. With two players, a bot fills the second h
 | `scripts/puppet.gd` | Characters, hats and silly animations |
 | `scripts/sfx.gd` | Placeholder sounds, including the jingle |
 | `scripts/main.gd` | Menus, networking, camera |
+| `scripts/online.gd` | Browser multiplayer: room codes and connections |
+| `scripts/touch.gd` | Phone controls |
 
 To play 40 rounds without graphics after changing numbers:
 `godot --headless -s res://tests/sim_test.gd`
 
+## Build and host the browser version
+
+In Godot: **Project > Export > Web > Export Project** (install the export templates when asked). It lands in `build/web`.
+Any static file host works, including GitHub Pages. It needs HTTPS for online play.
+
+- **Matchmaking** uses the PeerJS project's free public server, which comes with no uptime promise. Before a real launch, run your own [PeerServer](https://github.com/peers/peerjs-server) and change `MATCHMAKER` in `scripts/tuning.gd`.
+- **Connections are direct between players**, so players' browsers can see each other's IP addresses.
+
 ## Known gaps
 
+- Some work, school and mobile networks block direct connections. Fixing that takes a paid relay (TURN) server.
+- Browser and desktop players can't join each other yet.
+
 - Your own movement waits for the host's reply, so it may feel laggy over a slow connection.
-- The host's computer knows who the hiders are. Other players' computers are not told.
+- The host's computer or browser knows who the hiders are. Other players' computers are not told.
 - Caught hiders lie on the floor and watch. Geese come later.

@@ -3,6 +3,9 @@ class_name Tuning
 
 const PORT := 7777
 const MAX_PLAYERS := 8
+## Introduces players in the browser version. This is the PeerJS project's free
+## public server: fine for playtests, but run your own before a real launch.
+const MATCHMAKER := "wss://0.peerjs.com/peerjs"
 
 const NPC_COUNT := 20
 ## Share of NPCs who raided the same costume rack as the hiders.
@@ -40,7 +43,7 @@ const LOBBY_HINTS := [
 	"Tonight's destination: Dress warm!",
 	"Tonight's destination: You may see fish.",
 	"Tonight's destination: Expect ice.",
-	"Tonight's destination: Very exotic. Fruit everywhere.",
+	"Tonight's destination: Exotic fruit!",
 ]
 const MELON_LINES := ["psst... they know", "you're the only one who gets me", "don't tell the cantaloupe",
 	"we leave at dawn", "I told them you were a pumpkin"]
