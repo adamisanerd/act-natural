@@ -90,7 +90,22 @@ body {
 	z-index: 1;
 }
 		</style>
-		
+		<script>
+{ // Browsers freeze games in hidden tabs. While online (window.keepAwake), keep ticking from a worker timer.
+	const real = window.requestAnimationFrame.bind(window), realCancel = window.cancelAnimationFrame.bind(window);
+	let next = 1; const waiting = new Map();
+	const run = () => { const jobs = [...waiting.values()]; waiting.clear(); for (const j of jobs) { realCancel(j.raf); j.f(performance.now()); } };
+	window.requestAnimationFrame = (f) => {
+		const id = next++; const job = { f };
+		job.raf = real((t) => { if (waiting.delete(id)) f(t); });
+		waiting.set(id, job); return id;
+	};
+	window.cancelAnimationFrame = (id) => { const j = waiting.get(id); if (j) { realCancel(j.raf); waiting.delete(id); } };
+	const timer = new Worker(URL.createObjectURL(new Blob(['onmessage = () => setTimeout(() => postMessage(0), 50)'], { type: 'text/javascript' })));
+	timer.onmessage = () => { try { if (document.hidden && window.keepAwake) run(); } finally { timer.postMessage(0); } }; // Next tick only once this one is done.
+	timer.postMessage(0);
+}
+</script>
 	</head>
 	<body>
 		<canvas id="canvas">
@@ -109,7 +124,7 @@ body {
 
 		<script src="index.js"></script>
 		<script>
-const GODOT_CONFIG = {"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"index","experimentalVK":true,"fileSizes":{"index.pck":223088,"index.wasm":38034280},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4};
+const GODOT_CONFIG = {"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"index","experimentalVK":true,"fileSizes":{"index.pck":224576,"index.wasm":38034280},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4};
 const GODOT_THREADS_ENABLED = false;
 const engine = new Engine(GODOT_CONFIG);
 
