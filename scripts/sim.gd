@@ -44,7 +44,7 @@ func _init(s: Store, players: Array) -> void:
 	for i in Tuning.NPC_COUNT:
 		var b := Body.new()
 		if i < dressed:
-			b.costume = 1 + i % 3
+			b.costume = 1 + i % (Tuning.COSTUME_NAMES.size() - 1)
 		bodies.append(b)
 	# Shuffled, so a low id never means "real player".
 	bodies.shuffle()
@@ -137,7 +137,7 @@ func _worry_about(b: Body, dt: float) -> void:
 		return
 	var near: Body
 	for n in bodies:
-		if n.kind == Body.Kind.NPC and n.act in [Body.Act.NONE, Body.Act.MELON, Body.Act.FREEZER]:
+		if n.kind == Body.Kind.NPC and n.act in [Body.Act.NONE, Body.Act.MELON, Body.Act.FREEZER, Body.Act.SAMPLE]:
 			if near == null or n.pos.distance_to(b.pos) < near.pos.distance_to(b.pos):
 				near = n
 	if near:
@@ -226,7 +226,7 @@ func _routine(b: Body, act: Body.Act) -> void:
 	b.start(act, randf_range(3.5, 7.0))
 	if randf() < 0.5:
 		var lines: Array = { Body.Act.MELON: Tuning.MELON_LINES, Body.Act.FREEZER: Tuning.FREEZER_LINES,
-			Body.Act.QUEUE: Tuning.QUEUE_LINES }[act]
+			Body.Act.QUEUE: Tuning.QUEUE_LINES, Body.Act.SAMPLE: Tuning.SAMPLE_LINES }[act]
 		said.emit(b.id, lines.pick_random())
 
 
@@ -357,13 +357,16 @@ func _npc(b: Body, dt: float) -> void:
 
 func _pick_goal(b: Body) -> void:
 	var roll := randf()
-	if roll < 0.3:
+	if roll < 0.25:
 		var s: Dictionary = store.melon_spots.pick_random()
 		b.goal = { act = Body.Act.MELON, p = s.p, f = s.f }
-	elif roll < 0.58:
+	elif roll < 0.45:
 		var s: Dictionary = store.freezer_spots.pick_random()
-		b.goal = { act = Body.Act.FREEZER, p = s.p + Vector2(randf_range(-0.6, 0.6), 0), f = s.f }
-	elif roll < 0.8 and queue.back() == null:
+		b.goal = { act = Body.Act.FREEZER, p = s.p + Vector2(randf_range(-0.35, 0.35), 0), f = s.f }
+	elif roll < 0.65:
+		var s: Dictionary = store.sample_spots.pick_random()
+		b.goal = { act = Body.Act.SAMPLE, p = s.p, f = s.f }
+	elif roll < 0.86 and queue.back() == null:
 		b.queue_slot = queue.size() - 1
 		queue[b.queue_slot] = b
 		b.goal = { act = Body.Act.QUEUE, p = store.queue_slots[b.queue_slot] }
@@ -389,7 +392,7 @@ func _npc_queue(b: Body, dt: float) -> void:
 		b.path = PackedVector2Array([store.queue_slots[i - 1]])
 		b.wait = randf_range(0.1, 0.5)
 		return
-	b.face(store.register)
+	b.face(store.ahead_of(i))
 	if i == 0 and b.goal.has("paid"):
 		said.emit(b.id, Tuning.PAY_LINES.pick_random())
 		_leave_queue(b)

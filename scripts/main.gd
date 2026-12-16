@@ -67,14 +67,13 @@ func _ready() -> void:
 	var env := WorldEnvironment.new()
 	env.environment = Environment.new()
 	env.environment.background_mode = Environment.BG_COLOR
-	env.environment.background_color = Color("bfe6ea")
+	env.environment.background_color = Color("fbeedb")
 	env.environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	env.environment.ambient_light_color = Color.WHITE
-	env.environment.ambient_light_energy = 0.4
+	env.environment.ambient_light_energy = 0.5
 	add_child(env)
 	sun.rotation_degrees = Vector3(-60, 35, 0)
-	sun.light_energy = 0.5
-	sun.shadow_enabled = true
+	sun.light_energy = 0.62
 	add_child(sun)
 	store.build(self)
 	add_child(crowd)
@@ -241,8 +240,8 @@ func _choose(costume: int) -> void:
 func _mark_pick() -> void:
 	for i in pick_buttons.size():
 		var mine := i + 1 == my_costume
-		pick_buttons[i].text = ("> %s <" if mine else "%s") % Tuning.COSTUME_NAMES[i + 1]
-		pick_buttons[i].modulate = Color("ffd23f") if mine else Color.WHITE
+		pick_buttons[i].text = Tuning.COSTUME_NAMES[i + 1]
+		_paint_button(pick_buttons[i], Color("d4534a") if mine else Color("3f8f80"))
 
 
 ## Goes to the host only, and the host tells nobody.
@@ -251,7 +250,7 @@ func _pick(costume: int) -> void:
 	if not multiplayer.is_server() or sim: return
 	var from := _sender()
 	if lobby.has(from):
-		lobby[from] = clampi(costume, 1, 3)
+		lobby[from] = clampi(costume, 1, Tuning.COSTUME_NAMES.size() - 1)
 		_lobby_count()
 
 
@@ -278,7 +277,7 @@ func _start_round() -> void:
 	if cop_peer == 0:
 		cast.append({ peer = 0, costume = 0, cop = true })
 	while hider_count < Tuning.MIN_HIDERS:
-		cast.append({ peer = 0, costume = randi_range(1, 3), cop = false })
+		cast.append({ peer = 0, costume = randi_range(1, Tuning.COSTUME_NAMES.size() - 1), cop = false })
 		hider_count += 1
 
 	sim = Sim.new(store, cast)
@@ -364,7 +363,6 @@ func _input(e: InputEvent) -> void:
 		return
 	if e is InputEventScreenTouch and not touch:
 		touch = true
-		sun.shadow_enabled = false # Kinder to phones.
 		get_viewport().msaa_3d = Viewport.MSAA_DISABLED
 		_fit_screen()
 	elif e is InputEventMouseButton and touch:
@@ -521,6 +519,7 @@ func _process(dt: float) -> void:
 		var back := Vector3(sin(cam_yaw) * cos(cam_pitch), sin(cam_pitch), cos(cam_yaw) * cos(cam_pitch))
 		var at := target - back * 5.0
 		at.y = maxf(at.y, 1.9)
+		at = store.camera_room(target, at)
 		cam.position = at
 		if at.distance_to(target) > 0.3:
 			cam.look_at(target)
@@ -540,7 +539,7 @@ func _process(dt: float) -> void:
 func _squeak(dt: float) -> void:
 	var p := puppets[my_id]
 	squeak_wait -= dt * p.speed
-	if squeak_wait <= 0 and p.feet[0].scale.y > 0.75:
+	if squeak_wait <= 0 and p.shoes > 0:
 		squeak_wait = 1.4
 		sfx.play("squeak", -18)
 
@@ -573,9 +572,12 @@ func _label(parent: Node, text: String, size: int, color := Color.WHITE) -> Labe
 	var l := Label.new()
 	l.text = text
 	l.add_theme_font_size_override("font_size", size)
-	l.add_theme_color_override("font_color", color)
-	l.add_theme_color_override("font_outline_color", Color("2b2140"))
-	l.add_theme_constant_override("outline_size", maxi(6, size / 4))
+	if parent is BoxContainer: # On a cream panel.
+		l.add_theme_color_override("font_color", Color("5a2a20") if color == Color.WHITE else color)
+	else: # Floating over the store.
+		l.add_theme_color_override("font_color", color)
+		l.add_theme_color_override("font_outline_color", Color("5a2a20"))
+		l.add_theme_constant_override("outline_size", maxi(8, size / 3))
 	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	parent.add_child(l)
@@ -587,9 +589,26 @@ func _button(parent: Node, text: String, on_press: Callable) -> Button:
 	b.text = text
 	b.custom_minimum_size = Vector2(0, 52)
 	b.add_theme_font_size_override("font_size", 22)
+	_paint_button(b, Color("3f8f80"))
 	b.pressed.connect(on_press)
 	parent.add_child(b)
 	return b
+
+
+func _paint_button(b: Button, c: Color) -> void:
+	for state in ["normal", "hover", "pressed", "disabled", "focus"]:
+		var s := StyleBoxFlat.new()
+		s.bg_color = { normal = c, hover = c.lightened(0.12), pressed = c.darkened(0.15), disabled = Color("d8cdb9"), focus = Color.TRANSPARENT }[state]
+		s.set_corner_radius_all(16)
+		s.content_margin_left = 10
+		s.content_margin_right = 10
+		if state != "disabled" and state != "focus":
+			s.border_color = c.darkened(0.25)
+			s.border_width_bottom = 5
+		b.add_theme_stylebox_override(state, s)
+	for f in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color"]:
+		b.add_theme_color_override(f, Color("fff6e6"))
+	b.add_theme_color_override("font_disabled_color", Color("9c8d78"))
 
 
 func _panel() -> Array:
@@ -598,8 +617,10 @@ func _panel() -> Array:
 	ui.add_child(center)
 	var panel := PanelContainer.new()
 	var style := StyleBoxFlat.new()
-	style.bg_color = Color(0.17, 0.13, 0.25, 0.88)
-	style.set_corner_radius_all(18)
+	style.bg_color = Color("fff4e2f2")
+	style.border_color = Color("3f8f80")
+	style.set_border_width_all(6)
+	style.set_corner_radius_all(28)
 	style.set_content_margin_all(28)
 	panel.add_theme_stylebox_override("panel", style)
 	center.add_child(panel)
@@ -617,7 +638,7 @@ func _make_ui() -> void:
 	hud.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	ui.add_child(hud)
 	blindfold = ColorRect.new()
-	blindfold.color = Color("2b2140")
+	blindfold.color = Color("3f8f80")
 	blindfold.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	blindfold.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	hud.add_child(blindfold)
@@ -643,11 +664,16 @@ func _make_ui() -> void:
 
 	var m := _panel()
 	menu = m[0]
-	_label(m[1], "ACT NATURAL", 60, Color("ffd23f"))
+	var logo := TextureRect.new()
+	logo.texture = preload("res://art/logo.png")
+	logo.expand_mode = TextureRect.EXPAND_FIT_WIDTH_PROPORTIONAL
+	logo.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	logo.custom_minimum_size = Vector2(0, 118)
+	m[1].add_child(logo)
 	_label(m[1], "Everyone here is a normal shopper. Especially you.", 20)
 	invite_button = _button(m[1], "", func() -> void: _join(ip_box.text))
 	invite_button.visible = false
-	invite_button.modulate = Color("ffd23f")
+	_paint_button(invite_button, Color("d4534a"))
 	var solo := HBoxContainer.new()
 	m[1].add_child(solo)
 	for role in ["searcher", "hider"]:
@@ -660,17 +686,27 @@ func _make_ui() -> void:
 	ip_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	ip_box.add_theme_font_size_override("font_size", 18)
 	ip_box.text_submitted.connect(_join)
+	var field := StyleBoxFlat.new()
+	field.bg_color = Color.WHITE
+	field.border_color = Color("d9c8ab")
+	field.set_border_width_all(3)
+	field.set_corner_radius_all(14)
+	field.content_margin_left = 14
+	for state in ["normal", "focus"]: ip_box.add_theme_stylebox_override(state, field)
+	ip_box.add_theme_color_override("font_color", Color("5a2a20"))
+	ip_box.add_theme_color_override("caret_color", Color("5a2a20"))
+	ip_box.add_theme_color_override("font_placeholder_color", Color("a08d78"))
 	row.add_child(ip_box)
 	_button(row, "  Join  ", func() -> void: _join(ip_box.text))
-	status = _label(m[1], "", 18, Color("ffb3c1"))
+	status = _label(m[1], "", 18, Color("c23a33"))
 
 	var lo := _panel()
 	lobby_box = lo[0]
-	_label(lo[1], "Pick your costume", 42, Color("ffd23f"))
+	_label(lo[1], "Pick your costume", 42, Color("d4534a"))
 	hint = _label(lo[1], "", 24)
 	var rack := HBoxContainer.new()
 	lo[1].add_child(rack)
-	for i in [1, 2, 3]:
+	for i in range(1, Tuning.COSTUME_NAMES.size()):
 		var b := _button(rack, Tuning.COSTUME_NAMES[i], _choose.bind(i))
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		pick_buttons.append(b)
@@ -680,6 +716,7 @@ func _make_ui() -> void:
 	room_note = _label(lo[1], "Keep this tab open and in front. Your browser is running the store.", 16)
 	who = _label(lo[1], "", 20)
 	start_button = _button(lo[1], "Open the doors", _start_round)
+	_paint_button(start_button, Color("d4534a"))
 	start_button.visible = false
 	_button(lo[1], "Leave", _leave)
 

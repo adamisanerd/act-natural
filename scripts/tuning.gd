@@ -10,7 +10,7 @@ const MATCHMAKER := "wss://0.peerjs.com/peerjs"
 const NPC_COUNT := 20
 ## Share of NPCs who raided the same costume rack as the hiders.
 ## Too low: hiders get caught instantly. Too high: costumes stop mattering.
-const NPC_COSTUME_SHARE := 0.35
+const NPC_COSTUME_SHARE := 0.4
 ## Empty hider seats are filled with bots up to this number.
 const MIN_HIDERS := 2
 
@@ -35,9 +35,9 @@ const BOT_REACT := Vector2(1.3, 2.8)
 
 const IDLE_LIMIT := 6.0 ## Stand still this long and an NPC gets worried.
 
-enum Costume { NONE, SANTA, COWBOY, LOBSTER }
-const COSTUME_NAMES := ["Nothing", "Santa", "Cowboy", "Lobster"]
-const SIGNATURE_LINES := ["", "HO HO HO!", "YEEHAW!", "snip snip snip"]
+enum Costume { NONE, SANTA, COWBOY, LOBSTER, SCUBA }
+const COSTUME_NAMES := ["Nothing", "Santa", "Cowboy", "Lobster", "Scuba"]
+const SIGNATURE_LINES := ["", "HO HO HO!", "YEEHAW!", "snip snip snip", "blub blub"]
 
 const LOBBY_HINTS := [
 	"Tonight's destination: Dress warm!",
@@ -49,6 +49,7 @@ const MELON_LINES := ["psst... they know", "you're the only one who gets me", "d
 	"we leave at dawn", "I told them you were a pumpkin"]
 const QUEUE_LINES := ["is this line moving?", "I've been here since Tuesday", "great service here",
 	"after you. no, after me", "do they take coupons?"]
+const SAMPLE_LINES := ["it's FREE?!", "ooh, cheese", "my first cheese", "I'll take none. or nine.", "never had this before"]
 const PAY_LINES := ["keep the change!", "paper, please", "thank you, nobody!"]
 const FREEZER_LINES := ["*siiiigh*", "still peas", "nope", "hello in there", "it's different now"]
 const SALUTE_LINES := ["HAIL CABBAGE", "so leafy", "my captain"]

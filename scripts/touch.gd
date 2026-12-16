@@ -73,16 +73,16 @@ func _process(dt: float) -> void:
 func _draw() -> void:
 	var font := get_theme_default_font()
 	var base := stick_at if stick_finger >= 0 else Vector2(150, size.y - 150)
-	draw_circle(base, STICK_R, Color(0.17, 0.13, 0.25, 0.35))
+	draw_circle(base, STICK_R, Color(0.35, 0.16, 0.12, 0.25))
 	draw_circle(base + Vector2(move.x, -move.y) * STICK_R * 0.7, 38, Color(1, 1, 1, 0.75))
 	var names := [["SWING", "NET"]] if is_cop else [["ACT", "NATURAL"], ["COSTUME", "MOVE"]]
 	var spots := _spots()
 	for i in names.size():
 		var at: Vector2 = spots[i][0]
 		var r: float = spots[i][1]
-		draw_circle(at, r, Color("ffd23f") if lit[i] > 0 else Color(0.17, 0.13, 0.25, 0.75))
-		draw_arc(at, r, 0, TAU, 48, Color("ffd23f"), 4, true)
+		draw_circle(at, r, Color("ffd23f") if lit[i] > 0 else Color(0.25, 0.56, 0.5, 0.85))
+		draw_arc(at, r, 0, TAU, 48, Color("fff6e6"), 5, true)
 		var fs := 26 if i == 0 else 19
 		for j in 2:
 			draw_string(font, at + Vector2(-r, fs * (j + 0.35) - fs * 0.45 + 2), names[i][j],
-				HORIZONTAL_ALIGNMENT_CENTER, r * 2, fs, Color("2b2140") if lit[i] > 0 else Color.WHITE)
+				HORIZONTAL_ALIGNMENT_CENTER, r * 2, fs, Color("5a2a20") if lit[i] > 0 else Color.WHITE)

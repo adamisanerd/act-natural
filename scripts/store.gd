@@ -5,41 +5,51 @@ extends RefCounted
 
 const HALF := Vector2(12.0, 9.0)
 const BODY_R := 0.32
-const CABBAGE := Vector2(0.0, 5.0)
-const COP_SPAWN := Vector2(3.5, 8.0)
+const CABBAGE := Vector2(-8.3, 0.2)
+const COP_SPAWN := Vector2(0.0, 7.6)
 const CELL := 0.5
+const CHEF := Vector2(0.0, 1.1)
 
-## Solid boxes: rect, height, color.
+## Things you can't walk through. h is how tall they are, for the camera.
 var solids: Array[Dictionary] = [
-	{ r = Rect2(-9.0, -9.0, 12.0, 1.1), h = 1.5, c = Color("9fd3e8"), tag = "freezer" },
-	{ r = Rect2(-4.5, -5.0, 1.0, 7.0), h = 1.5, c = Color("e8a23d"), tag = "shelf" },
-	{ r = Rect2(-0.5, -5.0, 1.0, 7.0), h = 1.5, c = Color("d9594c"), tag = "shelf" },
-	{ r = Rect2(3.5, -5.0, 1.0, 7.0), h = 1.5, c = Color("5b8c5a"), tag = "shelf" },
-	{ r = Rect2(-10.0, -3.0, 2.6, 1.4), h = 0.8, c = Color("a9744f"), tag = "melon" },
-	{ r = Rect2(-10.0, 2.6, 2.6, 1.4), h = 0.8, c = Color("a9744f"), tag = "melon" },
-	{ r = Rect2(-0.8, 4.2, 1.6, 1.6), h = 1.2, c = Color("f2e9d8"), tag = "cabbage" },
+	{ r = Rect2(-12.0, -4.0, 1.6, 6.5), h = 0.9, tag = "fruit_west" },
+	{ r = Rect2(-10.4, -4.0, 4.2, 1.5), h = 0.9, tag = "fruit_north" },
+	{ r = Rect2(-6.2, -1.6, 1.4, 3.0), h = 1.2, tag = "melon" },
+	{ r = Rect2(-9.0, -0.5, 1.4, 1.4), h = 2.4, tag = "cabbage" },
+	{ r = Rect2(-3.4, -6.6, 1.1, 4.6), h = 1.5, tag = "shelf" },
+	{ r = Rect2(-0.4, -6.6, 1.1, 4.6), h = 1.5, tag = "shelf" },
+	{ r = Rect2(2.6, -6.6, 1.1, 4.6), h = 1.5, tag = "shelf" },
+	{ r = Rect2(5.2, -9.0, 6.4, 1.3), h = 2.0, tag = "freezer" },
+	{ r = Rect2(-1.6, 0.6, 3.2, 1.6), h = 2.5, tag = "cheese" },
+	{ r = Rect2(4.75, 2.6, 0.9, 2.2), h = 1.2, tag = "register" },
+	{ r = Rect2(6.55, 2.6, 0.9, 2.2), h = 1.2, tag = "register" },
+	{ r = Rect2(8.35, 2.6, 0.9, 2.2), h = 1.2, tag = "register" },
+	{ r = Rect2(10.15, 2.6, 0.9, 2.2), h = 1.2, tag = "register" },
+	{ r = Rect2(-10.6, -8.5, 2.0, 1.2), h = 1.2, tag = "boxes" },
+	{ r = Rect2(-4.4, 8.2, 1.9, 0.8), h = 1.0, tag = "planter" },
+	{ r = Rect2(2.5, 8.2, 1.9, 0.8), h = 1.0, tag = "planter" },
 ]
 var melon_spots: Array[Dictionary] = []
 var freezer_spots: Array[Dictionary] = []
-## Slot 0 is the front of the line, facing a register that does not exist.
-var queue_slots: Array[Vector2] = []
-var register := Vector2(9.0, -5.6)
+var sample_spots: Array[Dictionary] = []
+## Slot 0 is the front of the line, at the one register that is closed.
+## The line snakes past three open ones.
+var queue_slots: Array[Vector2] = [Vector2(10.6, 5.7), Vector2(10.6, 6.7), Vector2(10.4, 7.7), Vector2(9.4, 7.9),
+	Vector2(8.4, 7.9), Vector2(7.4, 7.9), Vector2(6.4, 7.9)]
+var register := Vector2(10.6, 3.7)
 var grid := AStarGrid2D.new()
 
 
 func _init() -> void:
-	for s in solids:
-		var r: Rect2 = s.r
-		if s.tag == "melon":
-			var mid := r.get_center()
-			for x in [r.position.x + 0.6, r.end.x - 0.6]:
-				melon_spots.append({ p = Vector2(x, r.position.y - 0.6), f = Vector2(x, mid.y) })
-				melon_spots.append({ p = Vector2(x, r.end.y + 0.6), f = Vector2(x, mid.y) })
-	for i in 6:
-		var x := -8.0 + i * 2.0
-		freezer_spots.append({ p = Vector2(x, -7.2), f = Vector2(x, -8.5) })
-	for i in 7:
-		queue_slots.append(Vector2(9.0, -4.4 + i * 1.05))
+	for z in [-1.0, 0.0, 0.9]:
+		melon_spots.append({ p = Vector2(-4.25, z), f = Vector2(-5.5, z) })
+		melon_spots.append({ p = Vector2(-6.75, z), f = Vector2(-5.5, z) })
+	for x in [6.0, 7.6, 9.2, 10.8]:
+		freezer_spots.append({ p = Vector2(x, -7.1), f = Vector2(x, -8.5) })
+	for x in [-1.0, 0.0, 1.0]:
+		sample_spots.append({ p = Vector2(x, 2.8), f = Vector2(x, 1.4) })
+	for x in [-2.2, 2.2]:
+		sample_spots.append({ p = Vector2(x, 1.5), f = Vector2(0, 1.4) })
 
 	grid.region = Rect2i(int(-HALF.x / CELL), int(-HALF.y / CELL), int(2 * HALF.x / CELL) + 1, int(2 * HALF.y / CELL) + 1)
 	grid.cell_size = Vector2(CELL, CELL)
@@ -136,136 +146,236 @@ func spot_near(p: Vector2) -> Dictionary:
 	for s in freezer_spots:
 		if p.distance_to(s.p) < 1.2:
 			return { act = Body.Act.FREEZER, f = Vector2(p.x, -8.5) }
-	for q in queue_slots:
-		if p.distance_to(q) < 0.9:
-			return { act = Body.Act.QUEUE, f = Vector2(p.x, p.y - 2.0) }
+	for s in sample_spots:
+		if p.distance_to(s.p) < 1.0:
+			return { act = Body.Act.SAMPLE, f = s.f }
+	for i in queue_slots.size():
+		if p.distance_to(queue_slots[i]) < 0.8:
+			return { act = Body.Act.QUEUE, f = ahead_of(i) }
 	return {}
+
+
+## Where someone in this spot of the line should be looking.
+func ahead_of(slot: int) -> Vector2:
+	return register if slot == 0 else queue_slots[slot - 1]
+
+
+## Pull the camera in when furniture would block the view.
+func camera_room(from: Vector3, to: Vector3) -> Vector3:
+	for i in range(3, 17):
+		var p := from.lerp(to, i / 16.0)
+		for s in solids:
+			if p.y < s.h + 0.15 and (s.r as Rect2).grow(0.15).has_point(Vector2(p.x, p.z)):
+				return from.lerp(to, (i - 1) / 16.0)
+	return to
 
 
 # --- Looks ---------------------------------------------------------------
 
-static func mat(c: Color) -> StandardMaterial3D:
-	var m := StandardMaterial3D.new()
-	m.albedo_color = c
-	m.roughness = 0.9
-	return m
-
-
-static func add_mesh(parent: Node3D, mesh: Mesh, c: Color, at: Vector3) -> MeshInstance3D:
-	var mi := MeshInstance3D.new()
-	mi.mesh = mesh
-	mi.material_override = mat(c)
-	mi.position = at
-	parent.add_child(mi)
-	return mi
-
-
-static func box(parent: Node3D, size: Vector3, c: Color, at: Vector3) -> MeshInstance3D:
-	var b := BoxMesh.new()
-	b.size = size
-	return add_mesh(parent, b, c, at)
-
-
-static func ball(parent: Node3D, r: float, c: Color, at: Vector3) -> MeshInstance3D:
-	var s := SphereMesh.new()
-	s.radius = r
-	s.height = r * 2
-	s.radial_segments = 20
-	s.rings = 10
-	return add_mesh(parent, s, c, at)
-
-
-static func sign_text(parent: Node3D, text: String, at: Vector3, size := 96) -> Label3D:
-	var l := Label3D.new()
-	l.text = text
-	l.font_size = size
-	l.outline_size = 24
-	l.pixel_size = 0.005
-	l.visibility_range_begin = 7.0 # Don't fill the screen when you're right under it.
-	l.position = at
-	l.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	parent.add_child(l)
-	return l
+const TEAL := Color("3f8f80")
+const CREAM := Color("f6e3c4")
+const RED := Color("d4534a")
+const WOOD := Color("d9a35c")
+const GRAY := Color("9aa3a8")
 
 
 func build(parent: Node3D) -> void:
-	# One floor and one batch of groceries, so phones draw less.
-	var img := Image.create(12, 10, false, Image.FORMAT_RGB8)
-	for x in 12:
-		for y in 10:
-			img.set_pixel(x, y, Color("cdbf9c") if (x + y) % 2 == 0 else Color("a89a78"))
-	var plane := PlaneMesh.new()
-	plane.size = HALF * 2
-	var floor_mat: StandardMaterial3D = add_mesh(parent, plane, Color.WHITE, Vector3.ZERO).material_override
-	floor_mat.albedo_texture = ImageTexture.create_from_image(img)
-	floor_mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
-	var goods: Array = []
-	var wall := Color("7fb7be")
-	# One-sided walls: the camera can back out through them and still see in.
-	for w in [[24.0, Vector3(0, 1.5, -9), 0.0], [24.0, Vector3(0, 1.5, 9), PI],
-			[18.0, Vector3(-12, 1.5, 0), PI / 2], [18.0, Vector3(12, 1.5, 0), -PI / 2]]:
-		var q := QuadMesh.new()
-		q.size = Vector2(w[0], 3)
-		var m := add_mesh(parent, q, wall, w[1])
-		m.rotation.y = w[2]
-
+	_floor(parent)
+	var k := Kit.new()
+	_walls(k)
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 7
 	for s in solids:
 		var r: Rect2 = s.r
-		var mid := r.get_center()
-		box(parent, Vector3(r.size.x, s.h, r.size.y), s.c, Vector3(mid.x, s.h / 2, mid.y))
+		var c := Vector3(r.get_center().x, 0, r.get_center().y)
 		match s.tag:
-			"shelf":
-				for side in [-1, 1]:
-					for row in 3:
-						for i in 10:
-							var col := Color.from_hsv(rng.randf(), 0.6, 0.95)
-							goods.append([Vector3(mid.x + side * 0.52, 0.3 + row * 0.45, r.position.y + 0.5 + i * 0.66), col])
-			"melon":
-				for i in 5:
-					for j in 2:
-						var m := ball(parent, 0.26, Color("4c9a3f"), Vector3(r.position.x + 0.35 + i * 0.48, s.h + 0.2, mid.y - 0.3 + j * 0.6))
-						m.scale = Vector3(1.15, 1, 1)
-			"freezer":
-				for i in 6:
-					box(parent, Vector3(1.8, 1.1, 0.06), Color("dff6ff"), Vector3(r.position.x + 1 + i * 2, 0.8, r.end.y + 0.02))
-			"cabbage":
-				_build_cabbage(parent)
-	var mm := MultiMesh.new()
-	mm.transform_format = MultiMesh.TRANSFORM_3D
-	mm.use_colors = true
-	var item := BoxMesh.new()
-	item.size = Vector3(0.14, 0.3, 0.42)
-	mm.mesh = item
-	mm.instance_count = goods.size()
-	for i in goods.size():
-		mm.set_instance_transform(i, Transform3D(Basis(), goods[i][0]))
-		mm.set_instance_color(i, goods[i][1])
-	var mmi := MultiMeshInstance3D.new()
-	mmi.multimesh = mm
-	var gm := mat(Color.WHITE)
-	gm.vertex_color_use_as_albedo = true
-	gm.vertex_color_is_srgb = true
-	mmi.material_override = gm
-	parent.add_child(mmi)
-	sign_text(parent, "MELONS\n(good listeners)", Vector3(-8.7, 2.6, 0.5))
-	sign_text(parent, "FREEZERS", Vector3(-3, 2.7, -8.4))
-	sign_text(parent, "REGISTER 0", Vector3(register.x, 2.5, register.y))
-	for q in queue_slots:
-		box(parent, Vector3(1.1, 0.02, 0.08), Color("d9594c"), Vector3(q.x, 0.02, q.y + 0.5))
+			"fruit_west": _fruit(k, r, 4, true, [Color("e2483d"), Color("f0913a"), Color("d8404a"), Color("e8553f")])
+			"fruit_north": _fruit(k, r, 3, false, [Color("e2483d"), Color("f4c93c"), Color("c93a4c")])
+			"melon": _melons(k, r, c)
+			"cabbage": _cabbage(k, c)
+			"shelf": _shelf(k, r, c, rng)
+			"freezer": _freezers(k, r, rng)
+			"cheese": _cheese(k, c)
+			"register": _register(k, c)
+			"boxes":
+				k.block(c + Vector3(0, 0.25, 0), Vector3(1.0, 0.06, 0.6), GRAY)
+				for x in [-0.8, 0.8]:
+					for z in [-0.4, 0.4]: k.ball(c + Vector3(x, 0.1, z), Vector3(0.1, 0.1, 0.1), Looks.INK)
+				for b in [[-0.45, 0.6, 0.4], [0.45, 0.55, 0.36], [-0.1, 1.15, 0.3]]:
+					k.block(c + Vector3(b[0], b[1], 0), Vector3(b[2], 0.28, 0.4), Color("c98f55"))
+					k.block(c + Vector3(b[0], b[1], 0), Vector3(0.06, 0.285, 0.405), Color("e8c08a"))
+			"planter":
+				k.block(c + Vector3(0, 0.3, 0), Vector3(0.95, 0.32, 0.4), CREAM)
+				for i in 5: k.ball(c + Vector3(-0.72 + i * 0.36, 0.72, (i % 2) * 0.12), Vector3(0.28, 0.27, 0.28), Color("6f9e45").lightened(0.08 * (i % 2)))
+	_ropes(k)
+	Kit.show_mesh(parent, k.mesh())
+	var chef := Puppet.new()
+	parent.add_child(chef)
+	chef.setup(-1, false, 0.0)
+	chef.sync(CHEF, 0.0, 0, 0)
+	for l in [["HEAD CABBAGE", Vector3(CABBAGE.x, 3.0, CABBAGE.y), 60], ["FREE CHEESE", Vector3(0, 3.0, 1.4), 60],
+			["REGISTER 0\n(closed)", Vector3(register.x, 2.3, 3.4), 56]]:
+		Kit.label(parent, l[0], l[1], l[2]).visibility_range_begin = 5.0
 
 
-func _build_cabbage(parent: Node3D) -> void:
-	var at := Vector3(CABBAGE.x, 2.0, CABBAGE.y)
-	ball(parent, 0.85, Color("8fce5a"), at)
-	for i in 7:
-		var a := TAU * i / 7.0
-		var leaf := ball(parent, 0.6, Color("5fa83a") if i % 2 else Color("75bd48"), at + Vector3(sin(a) * 0.55, -0.35, cos(a) * 0.55))
-		leaf.scale = Vector3(1, 0.8, 1)
-	var crown := CylinderMesh.new()
-	crown.top_radius = 0.42
-	crown.bottom_radius = 0.32
-	crown.height = 0.3
-	add_mesh(parent, crown, Color("ffd23f"), at + Vector3(0, 0.95, 0))
-	sign_text(parent, "HEAD CABBAGE", at + Vector3(0, 1.6, 0), 80)
+func _floor(parent: Node3D) -> void:
+	var img := Image.create(24, 18, false, Image.FORMAT_RGB8)
+	for x in 24:
+		for y in 18:
+			img.set_pixel(x, y, Color("ecd5b8") if (x + y) % 2 == 0 else Color("e5caab"))
+	var plane := PlaneMesh.new()
+	plane.size = HALF * 2
+	var m := StandardMaterial3D.new()
+	m.albedo_texture = ImageTexture.create_from_image(img)
+	m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
+	m.roughness = 0.9
+	Kit.show_mesh(parent, plane).material_override = m
+
+
+## One-sided, so the camera can back out through a wall and still see in.
+func _walls(k: Kit) -> void:
+	for w in [[24.0, Vector3(0, 0, -9), 0.0], [24.0, Vector3(0, 0, 9), PI], [18.0, Vector3(-12, 0, 0), PI / 2], [18.0, Vector3(12, 0, 0), -PI / 2]]:
+		var inward := Vector3(sin(w[2]), 0, cos(w[2])) * 0.01
+		k.panel(w[1] + Vector3(0, 1.1, 0), Vector2(w[0], 2.2), w[2], CREAM)
+		k.panel(w[1] + Vector3(0, 1.15, 0) + inward, Vector2(w[0], 0.22), w[2], RED)
+		k.panel(w[1] + Vector3(0, 0.85, 0) + inward, Vector2(w[0], 0.08), w[2], RED)
+		k.panel(w[1] + Vector3(0, 2.1, 0) + inward, Vector2(w[0], 0.3), w[2], TEAL)
+		k.panel(w[1] + Vector3(0, 0.12, 0) + inward, Vector2(w[0], 0.24), w[2], TEAL)
+	# Front doors.
+	for d in [[0.0, 1.1, 5.0, 2.2, TEAL, 0.02], [0.0, 1.0, 4.3, 2.0, Color("7fa9b8"), 0.03], [-1.05, 0.98, 1.85, 1.8, Color("cfeaf0"), 0.04],
+			[1.05, 0.98, 1.85, 1.8, Color("cfeaf0"), 0.04], [0.0, 1.0, 4.2, 0.14, RED, 0.05], [0.0, 2.15, 5.2, 0.4, RED, 0.05]]:
+		k.panel(Vector3(d[0], d[1], 9.0 - d[5]), Vector2(d[2], d[3]), PI, d[4])
+	k.crate(Vector3(0, 0.01, 8.0), Vector3(2.1, 0.012, 0.75), Color("8d837d"))
+	# Cart banner.
+	k.panel(Vector3(-7.4, 1.35, -8.97), Vector2(1.3, 1.5), 0, RED)
+	k.panel(Vector3(-7.4, 1.45, -8.96), Vector2(0.65, 0.35), 0, CREAM)
+	for x in [-0.2, 0.2]: k.ball(Vector3(-7.4 + x, 1.12, -8.95), Vector3(0.08, 0.08, 0.02), CREAM)
+
+
+func _fruit(k: Kit, r: Rect2, bins: int, tall: bool, colors: Array) -> void:
+	var c := r.get_center()
+	k.block(Vector3(c.x, 0.3, c.y), Vector3(r.size.x / 2, 0.32, r.size.y / 2), WOOD)
+	k.block(Vector3(c.x, 0.06, c.y), Vector3(r.size.x / 2 + 0.03, 0.09, r.size.y / 2 + 0.03), TEAL)
+	for b in bins:
+		var size := Vector2(r.size.x, r.size.y / bins) if tall else Vector2(r.size.x / bins, r.size.y)
+		var o := r.position + (Vector2(0, size.y * b) if tall else Vector2(size.x * b, 0)) + size / 2
+		k.block(Vector3(o.x, 0.62, o.y), Vector3(size.x / 2 - 0.04, 0.06, size.y / 2 - 0.04), WOOD.darkened(0.25))
+		for i in 3:
+			for j in 3:
+				var at := Vector3(o.x + (i - 1) * size.x * 0.28, 0.78, o.y + (j - 1) * size.y * 0.28)
+				var banana: bool = colors[b] == Color("f4c93c")
+				k.ball(at, Vector3(0.2, 0.1, 0.1) if banana else Vector3(0.18, 0.17, 0.18), colors[b], Vector3(0, 0.5, 0.3 if banana else 0.0))
+
+
+func _melons(k: Kit, r: Rect2, c: Vector3) -> void:
+	k.block(c + Vector3(0, 0.35, 0), Vector3(r.size.x / 2, 0.36, r.size.y / 2), WOOD)
+	k.block(c + Vector3(0, 0.06, 0), Vector3(r.size.x / 2 + 0.03, 0.09, r.size.y / 2 + 0.03), TEAL)
+	for i in 4:
+		for j in 2:
+			var at := c + Vector3(-0.32 + j * 0.64, 0.92, -1.08 + i * 0.72)
+			if (i + j) % 3 == 0: # Cantaloupe. Don't tell it anything.
+				k.ball(at, Vector3(0.3, 0.29, 0.3), Color("d8c27c"))
+			else:
+				k.ball(at, Vector3(0.32, 0.3, 0.36), Color("3f8a3d"))
+				for s in 3: k.ball(at, Vector3(0.325, 0.305, 0.07), Color("7dbb55"), Vector3(0, s * PI / 3, 0))
+
+
+func _cabbage(k: Kit, c: Vector3) -> void:
+	k.can(c + Vector3(0, 0.45, 0), Vector3(0.68, 0.46, 0.68), Color("a5272f"), Vector3.ZERO, 0.12)
+	for i in 14: # Royal drapery.
+		var w := TAU * i / 14.0
+		k.can(c + Vector3(sin(w) * 0.63, 0.4, cos(w) * 0.63), Vector3(0.08, 0.4, 0.08), Color("b9323a") if i % 2 else Color("8f1f28"))
+		k.ball(c + Vector3(sin(w) * 0.66, 0.8, cos(w) * 0.66), Vector3(0.09, 0.07, 0.09), Looks.GOLD)
+	k.ball(c + Vector3(0, 1.62, 0), Vector3(0.7, 0.7, 0.7), Color("cbe896"))
+	for layer in 2:
+		for i in 6: # Leaves, with a pale rib and a frilly edge.
+			var w := TAU * (i + layer * 0.5) / 6.0
+			var face := Basis(Vector3.UP, w) * Basis(Vector3.RIGHT, 0.12 + layer * 0.22)
+			var mid := c + Vector3(sin(w), 0, cos(w)) * (0.55 + layer * 0.16) + Vector3(0, 1.62 - layer * 0.22, 0)
+			var green := Color("a9d56a") if layer == 0 else Color("7fb948")
+			var rot := face.get_euler()
+			k.ball(mid, Vector3(0.5, 0.56, 0.16), green, rot)
+			k.ball(mid + face * Vector3(0, -0.08, 0.13), Vector3(0.035, 0.44, 0.04), Color("eaf6cd"), rot)
+			for side in [-1, 1]:
+				k.ball(mid + face * Vector3(side * 0.16, 0.08, 0.12), Vector3(0.022, 0.24, 0.03), Color("d4eca6"), (face * Basis(Vector3.BACK, -side * 0.7)).get_euler())
+			for j in 9:
+				var u := lerpf(-1.25, 1.25, j / 8.0)
+				k.ball(mid + face * Vector3(sin(u) * 0.48, cos(u) * 0.54, 0.05 + (j % 2) * 0.05), Vector3(0.12, 0.1, 0.1), green.lightened(0.12))
+
+
+func _shelf(k: Kit, r: Rect2, c: Vector3, rng: RandomNumberGenerator) -> void:
+	k.block(c + Vector3(0, 0.1, 0), Vector3(r.size.x / 2 + 0.03, 0.12, r.size.y / 2 + 0.03), TEAL)
+	k.crate(c + Vector3(0, 0.75, 0), Vector3(0.3, 0.65, r.size.y / 2 - 0.1), CREAM.darkened(0.12))
+	k.block(c + Vector3(0, 1.45, 0), Vector3(r.size.x / 2, 0.07, r.size.y / 2), CREAM)
+	var brands := [Color("e2574c"), Color("f2b838"), Color("4f8fc0"), Color("8d7cc3"), Color("6fae6b"), Color("f08a4b")]
+	for row in 3:
+		var y := 0.24 + row * 0.4
+		k.crate(c + Vector3(0, y, 0), Vector3(r.size.x / 2 - 0.02, 0.02, r.size.y / 2 - 0.03), CREAM.lightened(0.2))
+		for side in [-1, 1]:
+			var col: Color = brands[rng.randi() % brands.size()]
+			for i in 12:
+				if i % 3 == 0: col = brands[rng.randi() % brands.size()]
+				k.crate(c + Vector3(side * 0.41, y + 0.16, -r.size.y / 2 + 0.28 + i * 0.367), Vector3(0.1, 0.13, 0.145), col)
+				k.crate(c + Vector3(side * 0.415, y + 0.15, -r.size.y / 2 + 0.28 + i * 0.367), Vector3(0.1, 0.045, 0.1), col.lightened(0.55))
+
+
+func _freezers(k: Kit, r: Rect2, rng: RandomNumberGenerator) -> void:
+	for i in 4:
+		var c := Vector3(r.position.x + 0.8 + i * 1.6, 0, r.get_center().y)
+		k.block(c + Vector3(0, 1.0, 0), Vector3(0.79, 1.0, 0.62), Color("5f9ca3"))
+		k.crate(c + Vector3(0, 0.85, 0.6), Vector3(0.64, 0.66, 0.02), Color("e4f6fb"))
+		for row in 3:
+			k.crate(c + Vector3(0, 0.3 + row * 0.42, 0.63), Vector3(0.64, 0.015, 0.03), Color("a9cfd8"))
+			for j in 2:
+				k.block(c + Vector3(-0.3 + j * 0.6, 0.43 + row * 0.42, 0.62), Vector3(0.21, 0.11, 0.04),
+					[Color("b79be0"), Color("f3b95f"), Color("f2a1b5"), Color("8ad0c8")][rng.randi() % 4])
+		for a in 3: # Snowflake.
+			k.block(c + Vector3(0, 1.74, 0.63), Vector3(0.15, 0.02, 0.015), Color.WHITE, Vector3(0, 0, a * PI / 3))
+		k.can(c + Vector3(0.7, 0.85, 0.66), Vector3(0.025, 0.28, 0.025), CREAM)
+
+
+func _cheese(k: Kit, c: Vector3) -> void:
+	var yellow := Color("f6c644")
+	k.put(0.3, 0.6, c + Vector3(0, 0.42, 0.42), Vector3(1.6, 0.42, 0.38), Color("eeb02f"))
+	k.put(0.3, 0.6, c + Vector3(0, 0.88, 0.42), Vector3(1.63, 0.06, 0.42), CREAM)
+	k.crate(c + Vector3(0, 1.25, -0.72), Vector3(1.4, 1.2, 0.04), Color("c98a22"))
+	for x in [-1.45, 1.45]:
+		k.can(c + Vector3(x, 1.3, 0.7), Vector3(0.05, 1.1, 0.05), Color("8a5230"))
+		k.crate(c + Vector3(x, 0.6, -0.3), Vector3(0.08, 0.6, 0.45), Color("eeb02f"))
+	for i in 8: # Awning.
+		var x := -1.54 + i * 0.44
+		var col := yellow if i % 2 == 0 else Looks.CREAM
+		k.block(c + Vector3(x, 2.42, 0), Vector3(0.225, 0.06, 0.95), col, Vector3(0.14, 0, 0))
+		k.ball(c + Vector3(x, 2.22, 0.93), Vector3(0.22, 0.16, 0.06), col)
+	k.put(0.35, 0.8, c + Vector3(0, 1.06, 0.42), Vector3(0.34, 0.14, 0.24), yellow)
+	for h in [[-0.15, 0.1], [0.12, -0.02], [0.2, 0.14]]:
+		k.ball(c + Vector3(h[0], 1.06 + h[1] * 0.5, 0.64), Vector3(0.05, 0.05, 0.03), Color("d99a24"))
+	for x in [-0.95, 0.95]:
+		k.can(c + Vector3(x, 0.96, 0.42), Vector3(0.3, 0.025, 0.25), Color.WHITE)
+		for i in 5:
+			var at := c + Vector3(x - 0.16 + i * 0.08, 1.03, 0.36 + (i % 2) * 0.14)
+			k.block(at, Vector3(0.045, 0.045, 0.045), yellow)
+			k.can(at + Vector3(0, 0.1, 0), Vector3(0.008, 0.07, 0.008), WOOD)
+	k.put(0.3, 0.6, c + Vector3(0, 0.45, 0.8), Vector3(0.36, 0.2, 0.03), yellow.lightened(0.15))
+	for h in [[-0.15, 0.08], [0.05, -0.06], [0.2, 0.05]]:
+		k.ball(c + Vector3(h[0], 0.45 + h[1], 0.825), Vector3(0.06, 0.05, 0.015), Color("e0a02a"))
+
+
+func _register(k: Kit, c: Vector3) -> void:
+	k.block(c + Vector3(0, 0.4, 0), Vector3(0.45, 0.4, 1.1), Color("d7d2c8"))
+	k.block(c + Vector3(0, 0.08, 0), Vector3(0.47, 0.1, 1.12), TEAL)
+	k.crate(c + Vector3(0, 0.81, 0.25), Vector3(0.3, 0.02, 0.75), Color("55565c"))
+	k.can(c + Vector3(0.2, 1.05, -0.75), Vector3(0.04, 0.25, 0.04), GRAY)
+	k.block(c + Vector3(0.1, 1.35, -0.75), Vector3(0.26, 0.18, 0.05), Color("6d757a"), Vector3(-0.2, 0, 0))
+	k.block(c + Vector3(0.1, 1.355, -0.71), Vector3(0.21, 0.13, 0.03), Color("63c7b5"), Vector3(-0.2, 0, 0))
+
+
+func _ropes(k: Kit) -> void:
+	var posts := [Vector3(9.95, 0, 5.15), Vector3(11.25, 0, 5.15)]
+	for p in posts:
+		k.can(p + Vector3(0, 0.45, 0), Vector3(0.045, 0.45, 0.045), Looks.GOLD)
+		k.can(p + Vector3(0, 0.04, 0), Vector3(0.17, 0.05, 0.17), Looks.GOLD)
+		k.ball(p + Vector3(0, 0.95, 0), Vector3(0.085, 0.085, 0.085), Looks.GOLD)
+	for i in 13:
+		var t := i / 12.0
+		k.ball(posts[0].lerp(posts[1], t) + Vector3(0, 0.8 - sin(t * PI) * 0.22, 0), Vector3(0.07, 0.045, 0.045), RED)

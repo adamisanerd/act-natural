@@ -4,7 +4,7 @@ extends RefCounted
 ## object, so they can't tell from network data who is a real player.
 
 enum Kind { NPC, HIDER, COP }
-enum Act { NONE, MELON, QUEUE, FREEZER, SIGNATURE, SALUTE, TANTRUM, CAUGHT, SWING, WORRY }
+enum Act { NONE, MELON, QUEUE, FREEZER, SIGNATURE, SALUTE, TANTRUM, CAUGHT, SWING, WORRY, SAMPLE }
 
 var id := 0
 var kind := Kind.NPC

@@ -4,7 +4,7 @@ extends SceneTree
 
 func _init() -> void:
 	var store := Store.new()
-	for s in store.melon_spots + store.freezer_spots:
+	for s in store.melon_spots + store.freezer_spots + store.sample_spots:
 		assert(not store.blocked(s.p), "spot inside furniture")
 	for q in store.queue_slots:
 		assert(not store.blocked(q), "queue slot inside furniture")
@@ -33,7 +33,7 @@ func _init() -> void:
 				if sim.jingle_left < Tuning.JINGLE_LENGTH - 0.9: sim.act_natural(human)
 			elif human.act == Body.Act.NONE:
 				if route.is_empty():
-					route = store.find_path(human.pos, (store.melon_spots + store.freezer_spots).pick_random().p)
+					route = store.find_path(human.pos, (store.melon_spots + store.freezer_spots + store.sample_spots).pick_random().p)
 				elif human.pos.distance_to(route[0]) < 0.15:
 					route.remove_at(0)
 					if route.is_empty(): sim.act_natural(human)
