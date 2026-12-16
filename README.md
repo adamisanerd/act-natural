@@ -12,7 +12,7 @@ Works on computers and phones. No install.
 2. Friends open the link, or type the 5-letter room code.
 3. Everyone picks a costume, then the host opens the doors.
 
-The host's browser runs the game, so that tab has to stay open and in front. On a phone, use the left thumb to walk, the right thumb to look, and the big buttons to act.
+The host's browser runs the game, so that tab has to stay open. On a computer the host can switch away to send the link. On a phone, friends wait at the door until the host comes back. On a phone, use the left thumb to walk, the right thumb to look, and the big buttons to act.
 
 ## Run it from Godot
 
@@ -71,7 +71,8 @@ Any static file host works, including GitHub Pages. It needs HTTPS for online pl
 
 ## Known gaps
 
-- Some work, school and mobile networks block direct connections. Fixing that takes a paid relay (TURN) server.
+- Some networks block direct connections. The game then tries the PeerJS project's shared relay (TURN) servers, which may be busy or down. For a real launch, use your own and change `ICE` in `scripts/online.gd`.
+- If joining fails, the message ends in a code. M1: the matchmaker isn't answering. H1: the host isn't answering. N1: a network is blocking the connection.
 - Browser and desktop players can't join each other yet.
 
 - Your own movement waits for the host's reply, so it may feel laggy over a slow connection.

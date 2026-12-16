@@ -87,11 +87,12 @@ func _ready() -> void:
 	pad.looked.connect(func(d: Vector2) -> void: _look(d * 1.7))
 	pad.pushed.connect(func(i: int) -> void: _press.rpc_id(1, i))
 	online.opened.connect(_on_online)
+	online.progress.connect(func(t: String) -> void: status.text = t)
 	online.failed.connect(func(t: String) -> void: _leave(t))
 	multiplayer.peer_connected.connect(_on_peer_joined)
 	multiplayer.peer_disconnected.connect(_on_peer_left)
 	multiplayer.connected_to_server.connect(func() -> void: _show(Screen.LOBBY))
-	multiplayer.connection_failed.connect(func() -> void: _leave("Couldn't connect. Check the address, and that the host's firewall allows UDP port %d." % Tuning.PORT))
+	multiplayer.connection_failed.connect(func() -> void: if not web: _leave("Couldn't connect. Check the address, and that the host's firewall allows UDP port %d." % Tuning.PORT))
 	multiplayer.server_disconnected.connect(func() -> void: _leave("The host left the store."))
 	_show(Screen.MENU)
 	# Shortcuts for testing: godot -- --host   or   godot -- --join=192.168.1.20
@@ -155,6 +156,7 @@ func _share() -> void:
 
 
 func _practice(role: String) -> void:
+	online.close()
 	multiplayer.multiplayer_peer = OfflineMultiplayerPeer.new()
 	practice = role
 	lobby = { 1: 0 }
@@ -713,7 +715,7 @@ func _make_ui() -> void:
 	_label(lo[1], "Your pick is secret. Nobody else will see it here.", 18)
 	room_label = _label(lo[1], "", 34)
 	share_button = _button(lo[1], "Copy invite link", _share)
-	room_note = _label(lo[1], "Keep this tab open and in front. Your browser is running the store.", 16)
+	room_note = _label(lo[1], "You can switch away to send the link, but keep this tab open. Come back before you start.", 16)
 	who = _label(lo[1], "", 20)
 	start_button = _button(lo[1], "Open the doors", _start_round)
 	_paint_button(start_button, Color("d4534a"))
